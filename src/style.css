@@ -110,7 +110,7 @@ input::placeholder, textarea::placeholder { color: #70786e; }
   background: var(--surface); color: inherit;
 }
 .record:hover { background: #f1f5ee; border-color: #d1dbd0; }
-.record-date { font-weight: 700; font-variant-numeric: tabular-nums; }
+.record-date { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .record-city, .record-meta { color: var(--muted); font-size: 13px; display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .record-note { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .record-tail { display: flex; align-items: center; gap: 9px; }
@@ -174,7 +174,8 @@ legend { padding: 0; color: var(--muted); font-size: 13px; font-weight: 650; mar
   .search-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .search-fields label:nth-child(n + 3) { grid-column: 1 / -1; }
   .mode { padding-inline: 10px; }
-  .record { grid-template-columns: 81px minmax(0, 1fr) auto; padding: 9px; gap: 8px; font-size: 14px; }
+  .record { grid-template-columns: 86px minmax(0, 1fr) auto; padding: 9px; gap: 8px; font-size: 14px; }
+  .record-date { font-size: 13px; }
   .record-city, .record-meta { font-size: 12px; }
   .record-photo { width: 42px; height: 42px; }
   .record-arrow { width: 14px; }
