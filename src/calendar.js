@@ -45,22 +45,37 @@ export function numberOrNull(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-export function matchEntries(entries, { date, temperature, mode, month, term }) {
+export function validTemperature(value) {
+  return Number.isFinite(value) && value >= -100 && value <= 100;
+}
+
+export function validRange({ low, high }) {
+  return validTemperature(low) && validTemperature(high) && low <= high;
+}
+
+function rangeDifference(reference, entry) {
+  if (!validRange(reference) || !validRange(entry)) return null;
+  const low = Math.round(Math.abs(entry.low - reference.low) * 10);
+  const high = Math.round(Math.abs(entry.high - reference.high) * 10);
+  return { low: low / 10, high: high / 10, total: low + high };
+}
+
+export function matchEntries(entries, { date, range, mode, month, term }) {
+  const reference = range ?? {};
   return entries
     .filter(entry => mode !== 'month' || Number(entry.date.slice(5, 7)) === month)
     .filter(entry => mode !== 'term' || termAt(entry.date) === term)
     .map(entry => ({
       entry,
       dateGap: calendarDistance(date, entry.date),
-      temperatureGap: temperature != null && entry.temperature != null
-        ? Math.round(Math.abs(entry.temperature - temperature) * 10) / 10 : null,
+      rangeGap: rangeDifference(reference, entry),
     }))
     .sort((a, b) => a.dateGap - b.dateGap
-      || (a.temperatureGap ?? Infinity) - (b.temperatureGap ?? Infinity)
+      || (a.rangeGap?.total ?? Infinity) - (b.rangeGap?.total ?? Infinity)
       || b.entry.date.localeCompare(a.entry.date)
       || b.entry.updatedAt.localeCompare(a.entry.updatedAt));
 }
 
-export function temperatureLabel(value) {
-  return value == null ? '未记气温' : `${value}°C`;
+export function rangeLabel(range) {
+  return validRange(range) ? `${range.low}° / ${range.high}°C` : '未记最低／最高气温';
 }

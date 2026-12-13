@@ -1,4 +1,4 @@
-import { dateKey } from './calendar.js';
+import { dateKey, validRange } from './calendar.js';
 
 async function getJson(url, params) {
   const response = await fetch(`${url}?${new URLSearchParams(params)}`, {
@@ -26,7 +26,7 @@ const forecast = 'https://api.open-meteo.com/v1/forecast';
 const archive = 'https://archive-api.open-meteo.com/v1/archive';
 const cache = new Map();
 
-export function roundTemperature(value) {
+function roundTemperature(value) {
   return Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
 }
 
@@ -36,29 +36,20 @@ export async function getWeather(city, date) {
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < 15 * 60 * 1000) return cached.weather;
 
-  const params = {
+  const age = (Date.parse(today) - Date.parse(date)) / 86_400_000;
+  const data = await getJson(age <= 5 ? forecast : archive, {
     latitude: city.latitude, longitude: city.longitude, timezone: 'auto',
     daily: 'temperature_2m_max,temperature_2m_min',
-  };
-  let data;
-  if (date === today) {
-    data = await getJson(forecast, { ...params, forecast_days: 1, current: 'temperature_2m' });
-  } else {
-    const age = (Date.parse(today) - Date.parse(date)) / 86_400_000;
-    const endpoint = age <= 5 ? forecast : archive;
-    const daily = `${params.daily},temperature_2m_mean`;
-    data = await getJson(endpoint, { ...params, daily, start_date: date, end_date: date });
-  }
+    start_date: date, end_date: date,
+  });
 
   const index = data.daily?.time?.indexOf(date) ?? -1;
-  const current = data.current?.time?.startsWith(date) ? data.current.temperature_2m : null;
   const weather = {
-    temperature: roundTemperature(date === today ? current : data.daily?.temperature_2m_mean?.[index]),
     low: roundTemperature(data.daily?.temperature_2m_min?.[index]),
     high: roundTemperature(data.daily?.temperature_2m_max?.[index]),
-    source: date === today ? 'current' : 'dailyMean',
+    source: age === 0 ? 'forecast' : 'past',
   };
-  if (weather.temperature == null) throw new Error('所选日期没有可用气温');
+  if (!validRange(weather)) throw new Error('所选日期没有可用的最低和最高气温');
   cache.set(key, { at: Date.now(), weather });
   return weather;
 }

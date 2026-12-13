@@ -3,7 +3,7 @@ import {
   ImagePlus, LockKeyhole, MapPin, NotebookPen, Plus, Search, Shirt, Thermometer, Upload, X,
 } from 'lucide';
 import {
-  changes, dateKey, feelings, matchEntries, numberOrNull, solarTerms, temperatureLabel, termAt, validDate,
+  changes, dateKey, feelings, matchEntries, numberOrNull, rangeLabel, solarTerms, termAt, validDate, validRange,
 } from './calendar.js';
 import { compressPhoto } from './photos.js';
 import { backupFile, deleteEntry, getCity, getEntries, importBackup, saveCity, saveEntry } from './storage.js';
@@ -19,7 +19,8 @@ const entryForm = el('entry-form');
 const field = name => entryForm.elements.namedItem(name);
 const cityDialog = el('city-dialog');
 const queryDate = el('query-date');
-const queryTemp = el('query-temperature');
+const queryLow = el('query-low');
+const queryHigh = el('query-high');
 const queryMonth = el('query-month');
 const queryTerm = el('query-term');
 const backupStatus = el('backup-status');
@@ -78,26 +79,27 @@ function syncQueryDate() {
   if (!validDate(queryDate.value)) return;
   queryMonth.value = String(Number(queryDate.value.slice(5, 7)));
   queryTerm.value = termAt(queryDate.value);
-  if (queryAuto) queryTemp.value = queryDate.value === today ? todayWeather?.temperature ?? '' : '';
+  if (queryAuto) fillQueryRange(queryDate.value === today ? todayWeather : null);
   renderResults();
 }
 
 queryDate.value = today;
 updateToday();
 
-function rangeText(weather) {
-  return weather?.low != null && weather?.high != null ? `${weather.low}° / ${weather.high}°` : '';
+function fillQueryRange(range) {
+  queryLow.value = range?.low ?? '';
+  queryHigh.value = range?.high ?? '';
 }
 
 async function refreshWeather() {
   const request = ++homeRequest;
-  const weatherValue = el('weather-value');
-  const range = el('weather-range');
-  weatherValue.firstChild.textContent = '—';
+  const status = el('weather-status');
+  el('weather-low').textContent = '—';
+  el('weather-high').textContent = '—';
   todayWeather = null;
   el('city-open').querySelector('span').textContent = currentCity?.name ?? '选择城市';
-  if (queryAuto) queryTemp.value = '';
-  range.textContent = hasCoordinates(currentCity) ? '正在查询…'
+  if (queryAuto) fillQueryRange(null);
+  status.textContent = hasCoordinates(currentCity) ? '正在查询…'
     : currentCity ? '搜索并选中城市可查气温' : '选好城市后自动查询';
   renderResults();
   if (!hasCoordinates(currentCity)) return;
@@ -105,13 +107,14 @@ async function refreshWeather() {
     const weather = await getWeather(currentCity, today);
     if (request !== homeRequest) return;
     todayWeather = weather;
-    weatherValue.firstChild.textContent = weather.temperature;
-    range.textContent = rangeText(weather) || '当前室外气温';
+    el('weather-low').textContent = weather.low;
+    el('weather-high').textContent = weather.high;
+    status.textContent = '当日预报';
   } catch {
     if (request !== homeRequest) return;
-    range.textContent = '气温未获取，可手动填写';
+    status.textContent = '气温未获取，可手动填写';
   }
-  if (queryAuto && queryDate.value === today) queryTemp.value = todayWeather?.temperature ?? '';
+  if (queryAuto && queryDate.value === today) fillQueryRange(todayWeather);
   renderResults();
 }
 
@@ -126,11 +129,16 @@ function renderResults() {
     status.textContent = '请选择有效的参考日期';
     return;
   }
-  const temperature = queryTemp.validity.valid ? numberOrNull(queryTemp.value) : null;
+  const range = { low: numberOrNull(queryLow.value), high: numberOrNull(queryHigh.value) };
+  const comparableRange = queryLow.validity.valid && queryHigh.validity.valid && validRange(range);
   const matches = matchEntries(entries, {
-    date: queryDate.value, temperature, mode, month: Number(queryMonth.value), term: queryTerm.value,
+    date: queryDate.value, range: comparableRange ? range : null,
+    mode, month: Number(queryMonth.value), term: queryTerm.value,
   });
-  status.textContent = databaseMessage || (entries.length ? `${matches.length} 条符合条件` : '');
+  const hasQueryValues = queryLow.value || queryHigh.value || queryLow.validity.badInput || queryHigh.validity.badInput;
+  status.textContent = databaseMessage || (hasQueryValues && !comparableRange
+    ? '填写有效的最低和最高气温，且最低不高于最高，即可按气温比较。'
+    : entries.length ? `${matches.length} 条符合条件` : '');
   if (!matches.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
@@ -144,15 +152,15 @@ function renderResults() {
     return;
   }
   const rows = document.createDocumentFragment();
-  for (const { entry, dateGap, temperatureGap } of matches) {
+  for (const { entry, dateGap, rangeGap } of matches) {
     const row = entryTemplate.content.firstElementChild.cloneNode(true);
     row.querySelector('.record-date').textContent = entry.date;
     row.querySelector('.record-city').textContent = `${entry.city} · ${termAt(entry.date)}`;
     row.querySelector('.record-note').textContent = entry.note || '照片记录';
     const dateLabel = dateGap === 0 ? '同月同日' : `相差 ${dateGap} 天`;
     row.querySelector('.record-meta').textContent = [
-      temperatureLabel(entry.temperature), entry.feeling, entry.change, dateLabel,
-      temperatureGap == null ? '' : `温差 ${temperatureGap}°C`,
+      rangeLabel(entry), entry.feeling, entry.change, dateLabel,
+      rangeGap ? `低温差 ${rangeGap.low}°，高温差 ${rangeGap.high}°` : '',
     ].filter(Boolean).join(' · ');
     if (entry.photo) {
       const photo = row.querySelector('.record-photo');
@@ -219,15 +227,16 @@ function errorText(message = '') {
   el('entry-error').hidden = !message;
 }
 
-function setEntryWeather(weather, statusText) {
+function setEntryWeather(weather) {
   draft.weather = weather;
-  if (weather) field('temperature').value = weather.temperature;
-  entryStatus.textContent = statusText ?? (weather
-    ? [
-      weather.source === 'current' ? '实时气温' : '当日平均气温',
-      rangeText(weather), 'Open-Meteo',
-    ].filter(Boolean).join(' · ')
-    : '可手动填气温，暂时不知道也可以先保存。');
+  if (weather) {
+    field('low').value = weather.low;
+    field('high').value = weather.high;
+  }
+  entryStatus.textContent = weather ? (weather.source === 'forecast'
+    ? '当日最低和最高气温预报 · Open-Meteo'
+    : '历史天气中的最低和最高气温 · Open-Meteo')
+    : '可一起手填最低和最高气温，也可以先留空。';
 }
 
 function openEntry(entry) {
@@ -236,7 +245,8 @@ function openEntry(entry) {
   draft = { entry, change: entry?.change ?? '', feeling: entry?.feeling ?? '', photo: entry?.photo, request: 0 };
   field('date').value = entry?.date ?? today;
   field('city').value = entry?.city ?? currentCity?.name ?? '';
-  field('temperature').value = entry?.temperature ?? '';
+  field('low').value = entry?.low ?? '';
+  field('high').value = entry?.high ?? '';
   field('note').value = entry?.note ?? '';
   el('entry-title').textContent = entry ? '查看与编辑' : '记一笔';
   el('entry-delete').hidden = !entry;
@@ -247,14 +257,17 @@ function openEntry(entry) {
   renderChoices('feeling');
   renderChoices('change');
   showPhoto();
-  const autoWeather = entry && entry.source !== 'manual' ? entry : (!entry ? todayWeather : null);
+  const autoWeather = entry && validRange(entry) && entry.source !== 'manual' ? entry : (!entry ? todayWeather : null);
   setEntryWeather(autoWeather);
   entryDialog.showModal();
   if (!entry && hasCoordinates(currentCity) && !todayWeather) loadEntryWeather(currentCity);
 }
 
 function resetEntryWeather({ clearAutofill = false } = {}) {
-  if (clearAutofill && draft.weather) field('temperature').value = '';
+  if (clearAutofill && draft.weather) {
+    field('low').value = '';
+    field('high').value = '';
+  }
   draft.request++;
   el('entry-cities').hidden = true;
   fetchWeather.disabled = false;
@@ -276,7 +289,7 @@ async function loadEntryWeather(city) {
     const weather = await getWeather(city, date);
     if (isCurrent()) setEntryWeather(weather);
   } catch {
-    if (isCurrent()) entryStatus.textContent = '未能获取这一天的气温，可以手动填写。';
+    if (isCurrent()) entryStatus.textContent = '未能获取这一天的最低和最高气温，可以手动填写。';
   } finally {
     if (isCurrent()) fetchWeather.disabled = false;
   }
@@ -386,7 +399,9 @@ el('city-open').addEventListener('click', () => {
 for (const name of ['date', 'city']) {
   field(name).addEventListener('input', () => resetEntryWeather({ clearAutofill: true }));
 }
-field('temperature').addEventListener('input', () => resetEntryWeather());
+for (const name of ['low', 'high']) {
+  field(name).addEventListener('input', () => resetEntryWeather());
+}
 
 async function selectPhoto(event) {
   const file = event.currentTarget.files?.[0];
@@ -433,14 +448,20 @@ entryForm.addEventListener('submit', async event => {
   }
   const active = draft;
   const now = new Date().toISOString();
-  const temperature = numberOrNull(field('temperature').value);
-  const weather = active.weather?.temperature === temperature ? active.weather : null;
+  const low = numberOrNull(field('low').value);
+  const high = numberOrNull(field('high').value);
+  if ((low != null || high != null) && !validRange({ low, high })) {
+    errorText('请同时填写最低和最高气温，且最低气温不能高于最高气温。');
+    (low == null ? field('low') : field('high')).focus();
+    return;
+  }
   const saved = {
     id: active.entry?.id ?? (crypto.randomUUID?.() ?? `record-${now.replace(/\D/g, '')}-${Math.random().toString(36).slice(2)}`),
-    city, date: field('date').value, note, temperature, feeling: active.feeling, change: active.change,
-    source: weather?.source ?? 'manual', low: weather?.low ?? null, high: weather?.high ?? null,
+    city, date: field('date').value, note, low, high, feeling: active.feeling, change: active.change,
+    source: active.weather?.source ?? 'manual',
     photo: active.photo ?? null, createdAt: active.entry?.createdAt ?? now, updatedAt: now,
   };
+  if (active.entry?.legacyTemperature != null) saved.legacyTemperature = active.entry.legacyTemperature;
   active.saving = true;
   el('entry-save').disabled = true;
   try {
@@ -500,10 +521,12 @@ for (const button of document.querySelectorAll('.mode')) {
 }
 
 queryDate.addEventListener('change', syncQueryDate);
-queryTemp.addEventListener('input', () => {
-  queryAuto = false;
-  renderResults();
-});
+for (const input of [queryLow, queryHigh]) {
+  input.addEventListener('input', () => {
+    queryAuto = false;
+    renderResults();
+  });
+}
 queryMonth.addEventListener('change', renderResults);
 queryTerm.addEventListener('change', renderResults);
 

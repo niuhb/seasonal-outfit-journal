@@ -3,22 +3,24 @@ import test from 'node:test';
 import { calendarDistance, matchEntries, termAt } from '../src/calendar.js';
 import { readBackup } from '../src/storage.js';
 
-const entry = (id, date, temperature) => ({
-  id, date, temperature, city: '上海', note: '薄外套', photo: null,
+const entry = (id, date, low, high) => ({
+  id, date, low, high, city: '上海', note: '薄外套', photo: null,
   createdAt: '2025-12-13T08:00:00Z', updatedAt: '2025-12-13T08:00:00Z',
 });
 
-test('calendar proximity beats temperature; temperature breaks date ties', () => {
+test('calendar proximity beats temperature; both ends of the range break date ties', () => {
   const entries = [
-    entry('identical-temperature', '2025-12-12', 10),
-    entry('no-temperature', '2025-12-13', null),
-    entry('far-temperature', '2024-12-13', 24),
-    entry('near-temperature', '2023-12-13', 11),
+    entry('identical-range', '2025-12-12', 0, 10),
+    entry('no-range', '2025-12-13', null, null),
+    entry('same-average', '2025-12-13', -4, 14),
+    entry('near-range', '2024-12-13', 1, 12),
   ];
-  const result = matchEntries(entries, { date: '2026-12-13', temperature: 10 });
+  const result = matchEntries(entries, { date: '2026-12-13', range: { low: 0, high: 10 } });
   assert.deepEqual(result.map(row => row.entry.id), [
-    'near-temperature', 'far-temperature', 'no-temperature', 'identical-temperature',
+    'near-range', 'same-average', 'no-range', 'identical-range',
   ]);
+  assert.deepEqual(result[0].rangeGap, { low: 1, high: 2, total: 30 });
+  assert.equal(result[2].rangeGap, null);
 });
 
 test('date ranking wraps around new year and recognizes leap day', () => {
@@ -30,17 +32,38 @@ test('date ranking wraps around new year and recognizes leap day', () => {
 test('solar-term search uses the term for each record year', () => {
   assert.equal(termAt('2026-01-01'), '冬至');
   assert.equal(termAt('2026-12-13'), '大雪');
-  const entries = [entry('summer', '2025-06-21', 20), entry('winter', '2025-12-13', 20)];
+  const entries = [entry('summer', '2025-06-21', 20, 25), entry('winter', '2025-12-13', 5, 10)];
   assert.deepEqual(matchEntries(entries, { date: '2026-12-13', mode: 'term', term: '大雪' })
     .map(row => row.entry.id), ['winter']);
   assert.deepEqual(matchEntries(entries, { date: '2026-12-13', mode: 'month', month: 6 })
     .map(row => row.entry.id), ['summer']);
 });
 
-test('backup validation preserves zero degrees and rejects invalid dates and non-JPEG photos', () => {
-  const data = { format: 'seasonal-outfit-journal', version: 1, entries: [entry('valid', '2025-12-13', 0)] };
-  assert.equal(readBackup(data)[0].temperature, 0);
-  assert.throws(() => readBackup({ ...data, entries: [entry('bad-date', '2025-02-29', 0)] }));
-  data.entries[0].photo = 'data:text/html;base64,Zm9v';
-  assert.throws(() => readBackup(data));
+test('existing backups retain archived single values without using them as daily extrema', () => {
+  const data = { format: 'seasonal-outfit-journal', version: 1, entries: [
+    { ...entry('with-range', '2025-12-13', 0, 8), temperature: 4, source: 'current' },
+    { ...entry('single-value', '2025-12-13', null, null), temperature: 0, source: 'manual' },
+  ] };
+  const [withRange, single] = readBackup(data);
+  assert.equal(withRange.low, 0);
+  assert.equal(withRange.high, 8);
+  assert.equal(withRange.source, 'forecast');
+  assert.equal(single.low, null);
+  assert.equal(single.high, null);
+  assert.equal(single.legacyTemperature, 0);
+  assert.equal('temperature' in single, false);
+});
+
+test('new backup validates paired extrema, dates, and photos', () => {
+  const data = { format: 'seasonal-outfit-journal', version: 2 };
+  const valid = entry('valid', '2025-12-13', 0, 0);
+  assert.equal(readBackup({ ...data, entries: [valid] })[0].low, 0);
+  for (const invalid of [
+    { ...valid, date: '2025-02-29' },
+    { ...valid, low: 1 },
+    { ...valid, high: null },
+    { ...valid, photo: 'data:text/html;base64,Zm9v' },
+  ]) {
+    assert.throws(() => readBackup({ ...data, entries: [invalid] }));
+  }
 });

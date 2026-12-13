@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="记录穿衣、气温和体感。换季时，翻一翻自己往年的日记。">
-    <meta name="theme-color" content="#f7f6f0">
+    <meta name="theme-color" content="#f6f2eb">
     <link rel="icon" type="image/png" href="./icon-192.png">
     <link rel="apple-touch-icon" href="./icon-192.png">
     <link rel="manifest" href="./manifest.webmanifest">
@@ -28,10 +28,13 @@
           <p class="today-copy">加衣、减衣的那天记一笔，明年换季就有依据。</p>
           <button class="button button-primary add-entry"><i data-lucide="plus"></i> 记一笔</button>
         </div>
-        <div class="weather">
+        <div class="weather" aria-label="今日气温">
           <div class="weather-top"><i data-lucide="cloud-sun"></i><span>今日气温</span></div>
-          <div id="weather-value" class="weather-value">—<span>°C</span></div>
-          <p id="weather-range" class="weather-range">选好城市后自动查询</p>
+          <dl class="weather-values">
+            <div><dt>最低</dt><dd class="weather-value"><span id="weather-low">—</span><small>°C</small></dd></div>
+            <div><dt>最高</dt><dd class="weather-value"><span id="weather-high">—</span><small>°C</small></dd></div>
+          </dl>
+          <p id="weather-status" class="weather-status" role="status">选好城市后自动查询</p>
           <button class="button city-button" id="city-open"><i data-lucide="map-pin"></i><span></span><i data-lucide="chevron-right"></i></button>
         </div>
       </section>
@@ -39,7 +42,7 @@
         <div class="section-heading">
           <div>
             <h2 id="recall-title">回看穿衣</h2>
-            <p>先找往年日期相近的记录，再比气温。</p>
+            <p>先找日期相近的记录，再对比当天的最低和最高气温。</p>
           </div>
           <span class="entry-count" id="entry-count"></span>
         </div>
@@ -52,8 +55,10 @@
           <div class="search-fields">
             <label><span><i data-lucide="calendar-days"></i> 参考日期</span>
               <input type="date" id="query-date" min="1900-01-01" max="2100-12-31" required></label>
-            <label><span><i data-lucide="thermometer"></i> 参考气温 °C</span>
-              <input type="number" inputmode="decimal" id="query-temperature" min="-100" max="100" step="0.1" placeholder="可选"></label>
+            <label><span><i data-lucide="thermometer"></i> 最低气温 °C</span>
+              <input type="number" inputmode="text" id="query-low" min="-100" max="100" step="0.1" placeholder="可选"></label>
+            <label><span><i data-lucide="thermometer"></i> 最高气温 °C</span>
+              <input type="number" inputmode="text" id="query-high" min="-100" max="100" step="0.1" placeholder="可选"></label>
             <label id="month-field" hidden><span>月份</span><select id="query-month"></select></label>
             <label id="term-field" hidden><span>节气</span><select id="query-term"></select></label>
           </div>
@@ -76,9 +81,10 @@
           <div class="form-grid">
             <label><span>日期</span><input type="date" name="date" min="1900-01-01" required></label>
             <label><span>城市</span><input type="text" name="city" maxlength="90" placeholder="例如：上海" required></label>
-            <label><span>气温 °C</span><input type="number" inputmode="decimal" name="temperature" min="-100" max="100" step="0.1" placeholder="可手动填写"></label>
-            <button class="button button-outline weather-lookup" id="fetch-weather" type="button"><i data-lucide="cloud-sun"></i> 查询气温</button>
+            <label><span>最低气温 °C</span><input type="number" inputmode="text" name="low" min="-100" max="100" step="0.1" placeholder="例如 6"></label>
+            <label><span>最高气温 °C</span><input type="number" inputmode="text" name="high" min="-100" max="100" step="0.1" placeholder="例如 14"></label>
           </div>
+          <button class="button button-outline weather-lookup" id="fetch-weather" type="button"><i data-lucide="cloud-sun"></i> 查询当天气温</button>
           <div id="entry-cities" class="city-results" hidden></div>
           <p id="entry-weather" class="hint" aria-live="polite"></p>
           <label><span>穿了什么</span><textarea name="note" rows="3" maxlength="2000" placeholder="例如：加了一件薄羽绒，早上出门刚好。"></textarea></label>

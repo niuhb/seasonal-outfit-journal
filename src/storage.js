@@ -1,4 +1,4 @@
-import { changes, feelings, validDate } from './calendar.js';
+import { changes, feelings, validDate, validRange, validTemperature } from './calendar.js';
 import { fileDataURL, photoFromDataURL } from './photos.js';
 
 const key = 'seasonal-outfit-journal-v1';
@@ -40,7 +40,10 @@ async function transact(name, mode, callback) {
   });
 }
 
-export const getEntries = () => transact(records, 'readonly', store => store.getAll());
+export async function getEntries() {
+  const entries = await transact(records, 'readonly', store => store.getAll());
+  return entries.map(normalizeStoredEntry);
+}
 export const saveEntry = entry => transact(records, 'readwrite', store => store.put(entry));
 export const deleteEntry = id => transact(records, 'readwrite', store => store.delete(id));
 export const getCity = () => transact('settings', 'readonly', store => store.get('city'));
@@ -53,15 +56,27 @@ export async function backupFile() {
     serialized.push({ ...entry, photo: entry.photo ? await fileDataURL(entry.photo) : null });
   }
   return new Blob([JSON.stringify({
-    format: 'seasonal-outfit-journal', version: 1, exportedAt: new Date().toISOString(), entries: serialized,
+    format: 'seasonal-outfit-journal', version: 2, exportedAt: new Date().toISOString(), entries: serialized,
   })], { type: 'application/json' });
 }
 
 const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
-const realTemperature = value => value == null || (Number.isFinite(value) && value >= -100 && value <= 100);
+const optionalTemperature = value => value == null || validTemperature(value);
+
+function normalizeStoredEntry({ temperature, low, high, source, ...entry }) {
+  const hasRange = validRange({ low, high });
+  const legacyTemperature = entry.legacyTemperature ?? temperature;
+  if (validTemperature(legacyTemperature)) entry.legacyTemperature = legacyTemperature;
+  return {
+    ...entry,
+    low: hasRange ? low : null, high: hasRange ? high : null,
+    source: hasRange && ['current', 'forecast'].includes(source) ? 'forecast'
+      : hasRange && ['dailyMean', 'past'].includes(source) ? 'past' : 'manual',
+  };
+}
 
 export function readBackup(data) {
-  if (data?.format !== 'seasonal-outfit-journal' || data.version !== 1 || !Array.isArray(data.entries)) {
+  if (data?.format !== 'seasonal-outfit-journal' || ![1, 2].includes(data.version) || !Array.isArray(data.entries)) {
     throw new Error('请选择由换季日记导出的备份文件');
   }
   const ids = new Set();
@@ -72,19 +87,21 @@ export function readBackup(data) {
       || typeof entry.note !== 'string' || entry.note.length > 2000
       || (!entry.note.trim() && !entry.photo)
       || (entry.feeling && !feelings.includes(entry.feeling)) || (entry.change && !changes.includes(entry.change))
-      || !realTemperature(entry.temperature) || !realTemperature(entry.low) || !realTemperature(entry.high)
+      || !optionalTemperature(entry.temperature) || !optionalTemperature(entry.legacyTemperature)
+      || !optionalTemperature(entry.low) || !optionalTemperature(entry.high)
+      || (data.version === 2 && (entry.low != null || entry.high != null) && !validRange(entry))
       || !timestamp(entry.createdAt) || !timestamp(entry.updatedAt)) {
       throw new Error('备份包含无效的记录，未导入任何数据');
     }
     ids.add(entry.id);
-    return {
+    return normalizeStoredEntry({
       id: entry.id, date: entry.date, city: entry.city.trim(), note: entry.note.trim(),
-      feeling: entry.feeling ?? '', change: entry.change ?? '', temperature: entry.temperature ?? null,
-      low: entry.low ?? null, high: entry.high ?? null,
-      source: ['current', 'dailyMean'].includes(entry.source) ? entry.source : 'manual',
+      feeling: entry.feeling ?? '', change: entry.change ?? '',
+      temperature: entry.temperature, legacyTemperature: entry.legacyTemperature,
+      low: entry.low, high: entry.high, source: entry.source,
       createdAt: new Date(entry.createdAt).toISOString(), updatedAt: new Date(entry.updatedAt).toISOString(),
       photo: entry.photo == null ? null : photoFromDataURL(entry.photo),
-    };
+    });
   });
 }
 
