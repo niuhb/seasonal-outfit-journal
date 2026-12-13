@@ -10,6 +10,7 @@ const files = (await readdir(dir, { recursive: true, withFileTypes: true }))
   .map(entry => relative(root, join(entry.parentPath, entry.name)))
   .sort();
 const hash = createHash('sha256');
+hash.update(await readFile(new URL(import.meta.url)));
 for (const file of files) hash.update(await readFile(join(root, file)));
 const version = hash.digest('hex').slice(0, 12);
 
@@ -39,7 +40,8 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     event.respondWith(caches.open(version).then(async cache => (await cache.match(shell)) || fetch(request)));
   } else {
-    event.respondWith(caches.open(version).then(async cache => (await cache.match(request)) || fetch(request)));
+    // The cache contains fixed build files. A differing Origin header does not change them.
+    event.respondWith(caches.open(version).then(async cache => (await cache.match(request, { ignoreVary: true })) || fetch(request)));
   }
 });
 `);
