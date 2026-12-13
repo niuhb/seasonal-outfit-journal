@@ -1,3 +1,4 @@
+import { getCaiyunDaily, validCaiyunToken } from './caiyun.js';
 import { dateKey, validRange } from './calendar.js';
 
 async function getJson(url, params) {
@@ -19,24 +20,41 @@ export async function findCities(query) {
       detail: [...new Set([city.admin1, city.country].filter(Boolean))].join(' · '),
       latitude: city.latitude,
       longitude: city.longitude,
+      countryCode: city.country_code,
     }));
 }
 
 const forecast = 'https://api.open-meteo.com/v1/forecast';
 const archive = 'https://archive-api.open-meteo.com/v1/archive';
-const cache = new Map();
+const ttl = 15 * 60 * 1000;
+let settings = { token: '', retryAt: 0, cache: new Map() };
+
+export function setCaiyunToken(token = '') {
+  settings = { token, retryAt: 0, cache: new Map() };
+}
+
+export const weatherProviderName = provider => provider === 'caiyun' ? '彩云天气' : 'Open-Meteo';
 
 function roundTemperature(value) {
   return Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
 }
 
-export async function getWeather(city, date) {
-  const today = dateKey();
-  const key = [city.latitude, city.longitude, date].join('/');
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.at < 15 * 60 * 1000) return cached.weather;
+function makeWeather(low, high, source, provider) {
+  const weather = { low: roundTemperature(low), high: roundTemperature(high), source, provider };
+  if (!validRange(weather)) throw new Error('所选日期没有可用的最低和最高气温');
+  return weather;
+}
 
-  const age = (Date.parse(today) - Date.parse(date)) / 86_400_000;
+async function fetchWeather(city, date, age, preferences) {
+  if (age === 0 && validCaiyunToken(preferences.token) && Date.now() >= preferences.retryAt) {
+    try {
+      const { low, high } = await getCaiyunDaily(city, date, preferences.token);
+      return makeWeather(low, high, 'forecast', 'caiyun');
+    } catch {
+      preferences.retryAt = Date.now() + ttl;
+    }
+  }
+
   const data = await getJson(age <= 5 ? forecast : archive, {
     latitude: city.latitude, longitude: city.longitude, timezone: 'auto',
     daily: 'temperature_2m_max,temperature_2m_min',
@@ -44,12 +62,21 @@ export async function getWeather(city, date) {
   });
 
   const index = data.daily?.time?.indexOf(date) ?? -1;
-  const weather = {
-    low: roundTemperature(data.daily?.temperature_2m_min?.[index]),
-    high: roundTemperature(data.daily?.temperature_2m_max?.[index]),
-    source: age === 0 ? 'forecast' : 'past',
-  };
-  if (!validRange(weather)) throw new Error('所选日期没有可用的最低和最高气温');
+  return makeWeather(data.daily?.temperature_2m_min?.[index], data.daily?.temperature_2m_max?.[index],
+    age === 0 ? 'forecast' : 'past', 'open-meteo');
+}
+
+export function getWeather(city, date) {
+  const { cache } = settings;
+  const key = [city.latitude, city.longitude, date].join('/');
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < ttl) return cached.weather;
+
+  const age = (Date.parse(dateKey()) - Date.parse(date)) / 86_400_000;
+  const weather = fetchWeather(city, date, age, settings).catch(error => {
+    cache.delete(key);
+    throw error;
+  });
   cache.set(key, { at: Date.now(), weather });
   return weather;
 }

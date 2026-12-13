@@ -127,6 +127,10 @@ input::placeholder, textarea::placeholder { color: #757484; }
 .footer { width: 100%; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 24px 0; color: var(--muted); font-size: 12px; }
 .footer span { display: inline-flex; align-items: center; gap: 4px; }
 .footer svg { width: 13px; height: 13px; }
+.weather-footer { display: flex; align-items: center; gap: 12px; }
+.footer-button {
+  padding: 5px 1px; border: 0; background: none; color: var(--ink); font-size: inherit; text-decoration: underline;
+}
 dialog {
   color: #202b42; background: var(--surface); width: min(570px, calc(100% - 28px)); max-height: calc(100% - 30px);
   padding: 0; border: 1px solid var(--line); border-radius: 17px; box-shadow: 0 18px 54px #17223d33; overscroll-behavior: contain;
@@ -141,6 +145,13 @@ dialog::backdrop { background: #20294762; }
 .dialog-actions { bottom: 0; justify-content: flex-end; border-top: 1px solid var(--line); }
 .icon-button { display: grid; place-items: center; color: var(--muted); border: 0; background: transparent; border-radius: 9px; width: 40px; height: 40px; }
 .dialog-body { padding: 15px 18px 18px; }
+.memory-date { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.memory-entries { display: grid; gap: 9px; }
+.memory-entry { padding: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 11px; }
+.memory-entry p { margin: 7px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.memory-entry .memory-weather { margin-top: 0; color: var(--ink); font-weight: 700; }
+.memory-entry .memory-meta { color: var(--muted); font-size: 13px; }
+.memory-entry img { display: block; max-width: 100%; max-height: 225px; margin-top: 10px; border-radius: 8px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .weather-lookup { margin-top: 9px; }
 .hint { color: var(--muted); font-size: 13px; line-height: 1.5; }
@@ -163,6 +174,8 @@ legend { padding: 0; color: var(--muted); font-size: 13px; font-weight: 650; mar
 .city-result span { color: var(--muted); font-size: 12px; text-align: right; }
 #city-manual { margin-top: 8px; }
 .backup-copy { color: var(--muted); line-height: 1.65; margin-bottom: 12px; }
+.provider-form label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 650; }
+.provider-link { color: var(--ink); font-size: 14px; }
 .toast { position: fixed; z-index: 3; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: #263657; color: #fff; padding: 11px 17px; border-radius: 9px; max-width: calc(100% - 30px); width: max-content; font-size: 14px; }
 @media (max-width: 650px) {
   .shell { width: calc(100% - 32px); }

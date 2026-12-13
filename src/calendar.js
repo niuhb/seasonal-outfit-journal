@@ -39,6 +39,25 @@ export function calendarDistance(first, second) {
   return Math.min(gap, 366 - gap);
 }
 
+export function findLastYearMemory(entries, date) {
+  const anniversary = `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`;
+  const hasAnniversary = validDate(anniversary);
+  const reference = hasAnniversary ? anniversary : `${anniversary.slice(0, 8)}28`;
+  const referenceTime = Date.parse(reference);
+  const year = anniversary.slice(0, 4);
+  const nearest = entries.filter(entry => entry.date.startsWith(year)).map(entry => ({
+    date: entry.date, gap: Math.abs(Date.parse(entry.date) - referenceTime) / day,
+  })).filter(candidate => candidate.gap <= 7)
+    .sort((a, b) => a.gap - b.gap || b.date.localeCompare(a.date))[0];
+  if (!nearest) return null;
+  return {
+    ...nearest,
+    exact: hasAnniversary && nearest.date === anniversary,
+    entries: entries.filter(entry => entry.date === nearest.date)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+  };
+}
+
 export function numberOrNull(value) {
   if (value === '' || value == null) return null;
   const number = Number(value);

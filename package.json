@@ -10,6 +10,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "coordtransform": "2.1.2",
     "lucide": "1.91.0",
     "lunar-javascript": "1.7.9"
   },

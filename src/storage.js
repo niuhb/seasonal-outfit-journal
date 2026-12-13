@@ -48,6 +48,9 @@ export const saveEntry = entry => transact(records, 'readwrite', store => store.
 export const deleteEntry = id => transact(records, 'readwrite', store => store.delete(id));
 export const getCity = () => transact('settings', 'readonly', store => store.get('city'));
 export const saveCity = city => transact('settings', 'readwrite', store => store.put(city, 'city'));
+export const getCaiyunToken = () => transact('settings', 'readonly', store => store.get('caiyunToken'));
+export const saveCaiyunToken = token => transact('settings', 'readwrite',
+  store => token ? store.put(token, 'caiyunToken') : store.delete('caiyunToken'));
 
 export async function backupFile() {
   const entries = await getEntries();
@@ -99,6 +102,7 @@ export function readBackup(data) {
       feeling: entry.feeling ?? '', change: entry.change ?? '',
       temperature: entry.temperature, legacyTemperature: entry.legacyTemperature,
       low: entry.low, high: entry.high, source: entry.source,
+      provider: entry.provider === 'caiyun' ? entry.provider : undefined,
       createdAt: new Date(entry.createdAt).toISOString(), updatedAt: new Date(entry.updatedAt).toISOString(),
       photo: entry.photo == null ? null : photoFromDataURL(entry.photo),
     });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calendarDistance, matchEntries, termAt } from '../src/calendar.js';
+import { calendarDistance, findLastYearMemory, matchEntries, termAt } from '../src/calendar.js';
 import { readBackup } from '../src/storage.js';
 
 const entry = (id, date, low, high) => ({
@@ -66,4 +66,31 @@ test('new backup validates paired extrema, dates, and photos', () => {
   ]) {
     assert.throws(() => readBackup({ ...data, entries: [invalid] }));
   }
+});
+
+test('opening recall uses only the preceding year and prefers the exact day', () => {
+  const old = entry('two-years', '2024-12-13', 4, 8);
+  const near = entry('near', '2025-12-14', 0, 8);
+  const exact = entry('one-year', '2025-12-13', 2, 8);
+  assert.equal(findLastYearMemory([old], '2026-12-13'), null);
+  assert.deepEqual(findLastYearMemory([old, near, exact], '2026-12-13'), {
+    date: '2025-12-13', gap: 0, exact: true, entries: [exact],
+  });
+});
+
+test('opening recall searches up to seven days within the preceding calendar year', () => {
+  const earlier = entry('earlier', '2024-12-30', 4, 8);
+  const later = entry('later', '2025-01-07', 0, 8);
+  const excluded = entry('eight-days', '2025-01-09', 2, 8);
+  assert.equal(findLastYearMemory([earlier, later, excluded], '2026-01-01').date, '2025-01-07');
+  assert.equal(findLastYearMemory([excluded], '2026-01-01'), null);
+  assert.equal(findLastYearMemory([later], '2026-01-01').gap, 6);
+  assert.equal(findLastYearMemory([entry('seven-days', '2025-01-08', 2, 8)], '2026-01-01').gap, 7);
+});
+
+test('February 29 uses February 28 as the previous-year search date', () => {
+  const near = entry('leap-fallback', '2027-02-28', 1, 8);
+  assert.deepEqual(findLastYearMemory([near], '2028-02-29'), {
+    date: '2027-02-28', gap: 0, exact: false, entries: [near],
+  });
 });

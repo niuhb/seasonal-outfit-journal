@@ -68,9 +68,25 @@
       </section>
       <footer class="shell footer">
         <span><i data-lucide="lock-keyhole"></i> 记录仅保存在此设备</span>
-        <span>天气来源 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></span>
+        <div class="weather-footer">
+          <a id="weather-attribution" href="https://open-meteo.com/" target="_blank" rel="noreferrer">数据来自 Open-Meteo</a>
+          <button type="button" class="footer-button" id="provider-open">天气设置</button>
+        </div>
       </footer>
     </main>
+    <dialog id="memory-dialog" aria-labelledby="memory-title">
+      <div class="dialog-head">
+        <h2 id="memory-title">去年今天</h2>
+        <button type="button" class="icon-button" data-close aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="dialog-body">
+        <p id="memory-date" class="memory-date"></p>
+        <div id="memory-entries" class="memory-entries"></div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="button button-primary" data-close>知道了</button>
+      </div>
+    </dialog>
     <dialog id="entry-dialog" aria-labelledby="entry-title">
       <form id="entry-form">
         <div class="dialog-head">
@@ -126,6 +142,28 @@
         <p id="city-status" class="hint" role="status"></p>
         <div id="city-results" class="city-results"></div>
         <button id="city-manual" class="button button-outline" type="button">仅保存城市名</button>
+      </div>
+    </dialog>
+    <dialog id="provider-dialog" aria-labelledby="provider-title">
+      <div class="dialog-head">
+        <h2 id="provider-title">天气来源</h2>
+        <button type="button" class="icon-button" data-close aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="dialog-body">
+        <p class="backup-copy">填写自己的彩云天气开发者 Token 后，当天预报优先使用彩云天气。补记历史天气或彩云暂时不可用时，使用 Open-Meteo。</p>
+        <form id="provider-form" class="provider-form" method="dialog" autocomplete="off">
+          <label><span>彩云天气 Token</span>
+            <input type="password" name="token" maxlength="128" required autocomplete="off"
+              autocapitalize="off" spellcheck="false" placeholder="粘贴自己的开发者 Token">
+          </label>
+          <p class="hint">Token 保存在当前浏览器，查询时仅发送给彩云天气。</p>
+          <div class="backup-actions">
+            <button type="submit" class="button button-primary">保存并优先用彩云</button>
+            <button type="button" class="button button-outline" id="provider-remove" hidden>移除 Token</button>
+          </div>
+        </form>
+        <p class="hint" id="provider-status" role="status"></p>
+        <a class="provider-link" href="https://platform.caiyunapp.com/" target="_blank" rel="noreferrer">打开彩云开放平台</a>
       </div>
     </dialog>
     <dialog id="backup-dialog" aria-labelledby="backup-title">

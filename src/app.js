@@ -3,11 +3,15 @@ import {
   ImagePlus, LockKeyhole, MapPin, NotebookPen, Plus, Search, Shirt, Thermometer, Upload, X,
 } from 'lucide';
 import {
-  changes, dateKey, feelings, matchEntries, numberOrNull, rangeLabel, solarTerms, termAt, validDate, validRange,
+  changes, dateKey, feelings, findLastYearMemory, matchEntries, numberOrNull, rangeLabel, solarTerms, termAt,
+  validDate, validRange,
 } from './calendar.js';
+import { validCaiyunToken } from './caiyun.js';
 import { compressPhoto } from './photos.js';
-import { backupFile, deleteEntry, getCity, getEntries, importBackup, saveCity, saveEntry } from './storage.js';
-import { findCities, getWeather } from './weather.js';
+import {
+  backupFile, deleteEntry, getCaiyunToken, getCity, getEntries, importBackup, saveCaiyunToken, saveCity, saveEntry,
+} from './storage.js';
+import { findCities, getWeather, setCaiyunToken, weatherProviderName } from './weather.js';
 import './style.css';
 
 const el = id => document.getElementById(id);
@@ -15,9 +19,13 @@ const icons = { Archive, CalendarDays, Camera, ChevronRight, CloudSun, Download,
 const paintIcons = () => createIcons({ icons, attrs: { 'aria-hidden': 'true' } });
 
 const entryDialog = el('entry-dialog');
+const memoryDialog = el('memory-dialog');
 const entryForm = el('entry-form');
 const field = name => entryForm.elements.namedItem(name);
 const cityDialog = el('city-dialog');
+const providerDialog = el('provider-dialog');
+const providerForm = el('provider-form');
+const providerStatus = el('provider-status');
 const queryDate = el('query-date');
 const queryLow = el('query-low');
 const queryHigh = el('query-high');
@@ -38,6 +46,7 @@ let today = dateKey();
 let entries = [];
 let currentCity;
 let todayWeather;
+let caiyunConfigured = false;
 let mode = 'season';
 let queryAuto = true;
 let draft;
@@ -46,6 +55,7 @@ let cityRequest = 0;
 let toastTimer;
 let previewURL;
 let resultsURLs = [];
+let memoryURLs = [];
 let channel;
 let databaseMessage = '';
 
@@ -91,12 +101,19 @@ function fillQueryRange(range) {
   queryHigh.value = range?.high ?? '';
 }
 
+function updateWeatherAttribution(provider) {
+  const attribution = el('weather-attribution');
+  attribution.textContent = `数据来自 ${weatherProviderName(provider)}`;
+  attribution.href = provider === 'caiyun' ? 'https://www.caiyunapp.com/' : 'https://open-meteo.com/';
+}
+
 async function refreshWeather() {
   const request = ++homeRequest;
   const status = el('weather-status');
   el('weather-low').textContent = '—';
   el('weather-high').textContent = '—';
   todayWeather = null;
+  updateWeatherAttribution();
   el('city-open').querySelector('span').textContent = currentCity?.name ?? '选择城市';
   if (queryAuto) fillQueryRange(null);
   status.textContent = hasCoordinates(currentCity) ? '正在查询…'
@@ -109,7 +126,8 @@ async function refreshWeather() {
     todayWeather = weather;
     el('weather-low').textContent = weather.low;
     el('weather-high').textContent = weather.high;
-    status.textContent = '当日预报';
+    status.textContent = `当日预报 · ${weatherProviderName(weather.provider)}`;
+    updateWeatherAttribution(weather.provider);
   } catch {
     if (request !== homeRequest) return;
     status.textContent = '气温未获取，可手动填写';
@@ -186,6 +204,48 @@ async function refreshEntries() {
   renderResults();
 }
 
+function showLastYearMemory() {
+  if (document.querySelector('dialog[open]')) return;
+  const memory = findLastYearMemory(entries, today);
+  if (!memory) return;
+  el('memory-title').textContent = memory.exact ? '去年今天' : '去年同期';
+  el('memory-date').textContent = [
+    memory.date, memory.gap ? `距去年同日 ${memory.gap} 天` : '',
+  ].filter(Boolean).join(' · ');
+  const list = el('memory-entries');
+  for (const entry of memory.entries) {
+    const card = document.createElement('article');
+    card.className = 'memory-entry';
+    const temperatures = document.createElement('p');
+    temperatures.className = 'memory-weather';
+    temperatures.textContent = validRange(entry) ? `最低 ${entry.low}°C · 最高 ${entry.high}°C` : rangeLabel(entry);
+    const meta = document.createElement('p');
+    meta.className = 'memory-meta';
+    meta.textContent = [entry.city, entry.feeling, entry.change].filter(Boolean).join(' · ');
+    card.append(temperatures, meta);
+    if (entry.note) {
+      const note = document.createElement('p');
+      note.textContent = entry.note;
+      card.append(note);
+    }
+    if (entry.photo) {
+      const photo = new Image();
+      photo.src = URL.createObjectURL(entry.photo);
+      photo.alt = '那天的穿衣照片';
+      memoryURLs.push(photo.src);
+      card.append(photo);
+    }
+    list.append(card);
+  }
+  memoryDialog.showModal();
+}
+
+memoryDialog.addEventListener('close', () => {
+  for (const url of memoryURLs) URL.revokeObjectURL(url);
+  memoryURLs = [];
+  el('memory-entries').replaceChildren();
+});
+
 function notifyRecordsChanged() {
   channel?.postMessage('records-changed');
 }
@@ -233,9 +293,9 @@ function setEntryWeather(weather) {
     field('low').value = weather.low;
     field('high').value = weather.high;
   }
-  entryStatus.textContent = weather ? (weather.source === 'forecast'
-    ? '当日最低和最高气温预报 · Open-Meteo'
-    : '历史天气中的最低和最高气温 · Open-Meteo')
+  entryStatus.textContent = weather ? `${weather.source === 'forecast'
+    ? '当日最低和最高气温预报'
+    : '历史天气中的最低和最高气温'} · 数据来自 ${weatherProviderName(weather.provider)}`
     : '可一起手填最低和最高气温，也可以先留空。';
 }
 
@@ -461,6 +521,7 @@ entryForm.addEventListener('submit', async event => {
     source: active.weather?.source ?? 'manual',
     photo: active.photo ?? null, createdAt: active.entry?.createdAt ?? now, updatedAt: now,
   };
+  if (active.weather?.provider === 'caiyun') saved.provider = 'caiyun';
   if (active.entry?.legacyTemperature != null) saved.legacyTemperature = active.entry.legacyTemperature;
   active.saving = true;
   el('entry-save').disabled = true;
@@ -530,6 +591,49 @@ for (const input of [queryLow, queryHigh]) {
 queryMonth.addEventListener('change', renderResults);
 queryTerm.addEventListener('change', renderResults);
 
+function applyCaiyunToken(token = '') {
+  caiyunConfigured = validCaiyunToken(token);
+  setCaiyunToken(caiyunConfigured ? token : '');
+}
+
+el('provider-open').addEventListener('click', () => {
+  providerForm.reset();
+  el('provider-remove').hidden = !caiyunConfigured;
+  providerStatus.textContent = caiyunConfigured
+    ? `已设置彩云优先。${todayWeather ? `今日实际来源为 ${weatherProviderName(todayWeather.provider)}。` : ''}`
+    : '当前使用 Open-Meteo。';
+  providerDialog.showModal();
+});
+
+async function changeCaiyunToken(token) {
+  const buttons = providerForm.querySelectorAll('button');
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    await saveCaiyunToken(token);
+    applyCaiyunToken(token);
+    providerForm.reset();
+    providerDialog.close();
+    refreshWeather();
+    showToast(token ? '已保存设置，查询当天气温时优先用彩云天气' : '已改用 Open-Meteo');
+  } catch {
+    providerStatus.textContent = '设备存储暂时不可用，未能保存设置。';
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+providerForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const token = providerForm.elements.namedItem('token').value.trim();
+  if (!validCaiyunToken(token)) {
+    providerStatus.textContent = '请粘贴彩云开放平台的 Token。';
+    return;
+  }
+  changeCaiyunToken(token);
+});
+
+el('provider-remove').addEventListener('click', () => changeCaiyunToken(''));
+
 el('backup-open').addEventListener('click', () => el('backup-dialog').showModal());
 el('backup-export').addEventListener('click', async event => {
   const button = event.currentTarget;
@@ -578,8 +682,12 @@ async function initialize() {
   createChoices('change', changes);
   syncQueryDate();
   paintIcons();
-  refreshEntries();
-  try { currentCity = await getCity(); } catch { /* The form still accepts typed cities. */ }
+  refreshEntries().then(showLastYearMemory);
+  try {
+    const [city, token] = await Promise.all([getCity(), getCaiyunToken()]);
+    currentCity = city;
+    applyCaiyunToken(token);
+  } catch { /* The form still accepts typed cities. */ }
   refreshWeather();
 }
 
@@ -592,6 +700,7 @@ document.addEventListener('visibilitychange', () => {
     today = now;
     updateToday();
     syncQueryDate();
+    refreshEntries().then(showLastYearMemory);
     refreshWeather();
   }
 });
