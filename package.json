@@ -1,0 +1,19 @@
+{
+  "name": "seasonal-outfit-journal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5188 --strictPort",
+    "build": "vite build && node scripts/offline.mjs",
+    "preview": "vite preview --port 5188 --strictPort",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "lucide": "1.91.0",
+    "lunar-javascript": "1.7.9"
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
+  }
+}

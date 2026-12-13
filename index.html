@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="记录穿衣、气温和体感。换季时，翻一翻自己往年的日记。">
+    <meta name="theme-color" content="#f7f6f0">
+    <link rel="icon" type="image/png" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <title>换季日记</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <a class="brand" href="./" aria-label="换季日记首页">
+          <span class="brand-mark"><i data-lucide="shirt"></i></span>
+          <span>换季日记</span>
+        </a>
+        <button class="button button-quiet" id="backup-open"><i data-lucide="archive"></i> 数据与备份</button>
+      </div>
+    </header>
+    <main class="shell">
+      <section class="today" aria-labelledby="today-title">
+        <div class="today-main">
+          <p class="today-kicker" id="today-kicker"></p>
+          <h1 id="today-title">今天穿了什么？</h1>
+          <p class="today-copy">加衣、减衣的那天记一笔，明年换季就有依据。</p>
+          <button class="button button-primary add-entry"><i data-lucide="plus"></i> 记一笔</button>
+        </div>
+        <div class="weather">
+          <div class="weather-top"><i data-lucide="cloud-sun"></i><span>今日气温</span></div>
+          <div id="weather-value" class="weather-value">—<span>°C</span></div>
+          <p id="weather-range" class="weather-range">选好城市后自动查询</p>
+          <button class="button city-button" id="city-open"><i data-lucide="map-pin"></i><span></span><i data-lucide="chevron-right"></i></button>
+        </div>
+      </section>
+      <section aria-labelledby="recall-title" class="recall">
+        <div class="section-heading">
+          <div>
+            <h2 id="recall-title">回看穿衣</h2>
+            <p>先找往年日期相近的记录，再比气温。</p>
+          </div>
+          <span class="entry-count" id="entry-count"></span>
+        </div>
+        <div class="search-panel">
+          <div class="filter-modes" role="group" aria-label="回看方式">
+            <button type="button" class="mode" data-mode="season" aria-pressed="true">按日期</button>
+            <button type="button" class="mode" data-mode="month" aria-pressed="false">按月份</button>
+            <button type="button" class="mode" data-mode="term" aria-pressed="false">按节气</button>
+          </div>
+          <div class="search-fields">
+            <label><span><i data-lucide="calendar-days"></i> 参考日期</span>
+              <input type="date" id="query-date" min="1900-01-01" max="2100-12-31" required></label>
+            <label><span><i data-lucide="thermometer"></i> 参考气温 °C</span>
+              <input type="number" inputmode="decimal" id="query-temperature" min="-100" max="100" step="0.1" placeholder="可选"></label>
+            <label id="month-field" hidden><span>月份</span><select id="query-month"></select></label>
+            <label id="term-field" hidden><span>节气</span><select id="query-term"></select></label>
+          </div>
+        </div>
+        <p id="results-status" role="status" class="results-status"></p>
+        <div id="results"></div>
+      </section>
+      <footer class="shell footer">
+        <span><i data-lucide="lock-keyhole"></i> 记录仅保存在此设备</span>
+        <span>天气来源 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></span>
+      </footer>
+    </main>
+    <dialog id="entry-dialog" aria-labelledby="entry-title">
+      <form id="entry-form">
+        <div class="dialog-head">
+          <h2 id="entry-title">记一笔</h2>
+          <button type="button" class="icon-button" data-close aria-label="关闭"><i data-lucide="x"></i></button>
+        </div>
+        <div class="dialog-body">
+          <div class="form-grid">
+            <label><span>日期</span><input type="date" name="date" min="1900-01-01" required></label>
+            <label><span>城市</span><input type="text" name="city" maxlength="90" placeholder="例如：上海" required></label>
+            <label><span>气温 °C</span><input type="number" inputmode="decimal" name="temperature" min="-100" max="100" step="0.1" placeholder="可手动填写"></label>
+            <button class="button button-outline weather-lookup" id="fetch-weather" type="button"><i data-lucide="cloud-sun"></i> 查询气温</button>
+          </div>
+          <div id="entry-cities" class="city-results" hidden></div>
+          <p id="entry-weather" class="hint" aria-live="polite"></p>
+          <label><span>穿了什么</span><textarea name="note" rows="3" maxlength="2000" placeholder="例如：加了一件薄羽绒，早上出门刚好。"></textarea></label>
+          <div class="photo-area">
+            <div id="photo-preview" hidden>
+              <img id="entry-photo" alt="这条记录的穿衣照片">
+              <button class="button button-outline" type="button" id="photo-remove">移除照片</button>
+            </div>
+            <div id="photo-actions" class="photo-actions">
+              <label class="button button-outline file-button"><i data-lucide="camera"></i> 拍照
+                <input type="file" id="photo-camera" aria-label="拍照" accept="image/*" capture="environment"></label>
+              <label class="button button-outline file-button"><i data-lucide="image-plus"></i> 选照片
+                <input type="file" id="photo-file" aria-label="选照片" accept="image/*"></label>
+              <span class="hint">照片可选</span>
+            </div>
+          </div>
+          <div class="form-grid choices">
+            <fieldset><legend>体感</legend><div id="feeling-options" class="choices-row"></div></fieldset>
+            <fieldset><legend>穿衣变化</legend><div id="change-options" class="choices-row"></div></fieldset>
+          </div>
+          <p class="form-error" id="entry-error" role="alert" hidden></p>
+        </div>
+        <div class="dialog-actions">
+          <button class="button button-danger" type="button" id="entry-delete" hidden>删除记录</button>
+          <button class="button button-primary" type="submit" id="entry-save">保存记录</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="city-dialog" aria-labelledby="city-title">
+      <div class="dialog-head">
+        <h2 id="city-title">当前城市</h2>
+        <button type="button" class="icon-button" data-close aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="dialog-body">
+        <form id="city-form" class="city-form">
+          <label><span>搜索城市</span><input name="city" type="search" maxlength="90" required placeholder="例如：上海、杭州"></label>
+          <button class="button button-primary" type="submit"><i data-lucide="search"></i> 搜索</button>
+        </form>
+        <p id="city-status" class="hint" role="status"></p>
+        <div id="city-results" class="city-results"></div>
+        <button id="city-manual" class="button button-outline" type="button">仅保存城市名</button>
+      </div>
+    </dialog>
+    <dialog id="backup-dialog" aria-labelledby="backup-title">
+      <div class="dialog-head">
+        <h2 id="backup-title">数据与备份</h2>
+        <button type="button" class="icon-button" data-close aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div class="dialog-body">
+        <p class="backup-copy">换手机前，把文字、气温和照片一起导出。备份文件可以保存在「文件」、iCloud 云盘或电脑上。</p>
+        <div class="backup-actions">
+          <button type="button" class="button button-primary" id="backup-export"><i data-lucide="download"></i> 导出备份</button>
+          <label class="button button-outline file-button"><i data-lucide="upload"></i> 导入备份
+            <input type="file" id="backup-import" aria-label="导入备份" accept=".json,application/json"></label>
+        </div>
+        <p id="backup-status" class="hint" role="status">导入会合并记录。同一条记录保留更新时间较新的版本。</p>
+      </div>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
