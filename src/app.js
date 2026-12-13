@@ -702,6 +702,8 @@ document.addEventListener('visibilitychange', () => {
     syncQueryDate();
     refreshEntries().then(showLastYearMemory);
     refreshWeather();
+  } else {
+    showLastYearMemory();
   }
 });
 
