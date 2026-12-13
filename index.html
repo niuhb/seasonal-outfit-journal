@@ -35,7 +35,10 @@
             <div><dt>最高</dt><dd class="weather-value"><span id="weather-high">—</span><small>°C</small></dd></div>
           </dl>
           <p id="weather-status" class="weather-status" role="status">选好城市后自动查询</p>
-          <button class="button city-button" id="city-open"><i data-lucide="map-pin"></i><span></span><i data-lucide="chevron-right"></i></button>
+          <div class="weather-actions">
+            <button class="button city-button" id="city-open"><i data-lucide="map-pin"></i><span></span><i data-lucide="chevron-right"></i></button>
+            <button type="button" class="button city-button" id="provider-open">天气设置</button>
+          </div>
         </div>
       </section>
       <section aria-labelledby="recall-title" class="recall">
@@ -68,10 +71,7 @@
       </section>
       <footer class="shell footer">
         <span><i data-lucide="lock-keyhole"></i> 记录仅保存在此设备</span>
-        <div class="weather-footer">
-          <a id="weather-attribution" href="https://open-meteo.com/" target="_blank" rel="noreferrer">数据来自 Open-Meteo</a>
-          <button type="button" class="footer-button" id="provider-open">天气设置</button>
-        </div>
+        <a id="weather-attribution" href="https://open-meteo.com/" target="_blank" rel="noreferrer">数据来自 Open-Meteo</a>
       </footer>
     </main>
     <dialog id="memory-dialog" aria-labelledby="memory-title">
@@ -175,8 +175,8 @@
         <p class="backup-copy">换手机前，把文字、气温和照片一起导出。备份文件可以保存在「文件」、iCloud 云盘或电脑上。</p>
         <div class="backup-actions">
           <button type="button" class="button button-primary" id="backup-export"><i data-lucide="download"></i> 导出备份</button>
-          <label class="button button-outline file-button"><i data-lucide="upload"></i> 导入备份
-            <input type="file" id="backup-import" aria-label="导入备份" accept=".json,application/json"></label>
+          <button type="button" class="button button-outline" id="backup-import-open"><i data-lucide="upload"></i> 导入备份</button>
+          <input type="file" id="backup-import" accept=".json,application/json,text/plain" hidden>
         </div>
         <p id="backup-status" class="hint" role="status">导入会合并记录。同一条记录保留更新时间较新的版本。</p>
       </div>

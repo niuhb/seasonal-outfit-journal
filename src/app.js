@@ -32,6 +32,8 @@ const queryHigh = el('query-high');
 const queryMonth = el('query-month');
 const queryTerm = el('query-term');
 const backupStatus = el('backup-status');
+const importInput = el('backup-import');
+const importButton = el('backup-import-open');
 const entryStatus = el('entry-weather');
 const fetchWeather = el('fetch-weather');
 const entryTemplate = document.createElement('template');
@@ -656,15 +658,16 @@ el('backup-export').addEventListener('click', async event => {
   }
 });
 
-el('backup-import').addEventListener('change', async event => {
-  const input = event.currentTarget;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
-  input.disabled = true;
+importButton.addEventListener('click', () => importInput.click());
+importInput.addEventListener('change', async () => {
+  const file = importInput.files?.[0];
+  if (!file || importButton.disabled) return;
+  importButton.disabled = true;
   backupStatus.textContent = '正在读取备份…';
   try {
-    const { updated, skipped } = await importBackup(file);
+    const { updated, skipped } = await importBackup(file, count => {
+      backupStatus.textContent = `已读取 ${count} 条，正在保存到此设备…`;
+    });
     backupStatus.textContent = `导入完成：新增或更新 ${updated} 条，跳过 ${skipped} 条已有记录。`;
     await refreshEntries();
     notifyRecordsChanged();
@@ -673,7 +676,8 @@ el('backup-import').addEventListener('change', async event => {
     backupStatus.textContent = error instanceof SyntaxError
       ? '备份文件无法读取，请选择换季日记导出的 JSON 文件。' : error.message || '导入没有完成。';
   } finally {
-    input.disabled = false;
+    importInput.value = '';
+    importButton.disabled = false;
   }
 });
 
@@ -710,5 +714,5 @@ document.addEventListener('visibilitychange', () => {
 initialize();
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const url = new URL('./sw.js', document.baseURI);
-  navigator.serviceWorker.register(url).catch(() => {});
+  navigator.serviceWorker.register(url, { updateViaCache: 'none' }).catch(() => {});
 }

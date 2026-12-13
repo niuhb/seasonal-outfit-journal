@@ -23,25 +23,44 @@ const url = file => new URL(file, scope).href;
 const shell = url('index.html');
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(version).then(cache => cache.addAll(files.map(url))));
+  event.waitUntil((async () => {
+    const cache = await caches.open(version);
+    await cache.addAll(files.map(file => new Request(url(file), { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith(prefix) && key !== version).map(key => caches.delete(key)));
+    // An open page can still request assets from the previous build during activation.
+    const previous = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== version);
+    await Promise.all(previous.slice(0, -1).map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
 
+async function navigation(request) {
+  try {
+    const response = await fetch(request, { cache: 'no-cache', signal: AbortSignal.timeout(2_500) });
+    if (response.ok) return response;
+  } catch { /* Reopen from the offline build on a failed or slow connection. */ }
+  const cache = await caches.open(version);
+  return (await cache.match(shell)) || Response.error();
+}
+
+async function buildAsset(request) {
+  const options = { ignoreVary: true };
+  const cache = await caches.open(version);
+  const match = await cache.match(request, options);
+  if (match) return match;
+  const previous = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== version).at(-1);
+  const oldMatch = previous ? await caches.match(request, { ...options, cacheName: previous }) : null;
+  return oldMatch || fetch(request);
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || !request.url.startsWith(scope)) return;
-  if (request.mode === 'navigate') {
-    event.respondWith(caches.open(version).then(async cache => (await cache.match(shell)) || fetch(request)));
-  } else {
-    // The cache contains fixed build files. A differing Origin header does not change them.
-    event.respondWith(caches.open(version).then(async cache => (await cache.match(request, { ignoreVary: true })) || fetch(request)));
-  }
+  event.respondWith(request.mode === 'navigate' ? navigation(request) : buildAsset(request));
 });
 `);

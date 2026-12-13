@@ -3,25 +3,42 @@ import { fileDataURL, photoFromDataURL } from './photos.js';
 
 const key = 'seasonal-outfit-journal-v1';
 const records = 'records';
+const storageTimeout = 15_000;
 let opening;
 
 function database() {
   if (!opening) {
     opening = new Promise((resolve, reject) => {
       const request = indexedDB.open(key, 1);
+      let abandoned = false;
+      const failed = message => {
+        clearTimeout(timer);
+        abandoned = true;
+        reject(new Error(message));
+      };
+      const timer = setTimeout(() => failed('打开本机存储超时，请重试。'), storageTimeout);
       request.onupgradeneeded = () => {
         request.result.createObjectStore(records, { keyPath: 'id' });
         request.result.createObjectStore('settings');
       };
       request.onsuccess = () => {
+        clearTimeout(timer);
         const db = request.result;
+        if (abandoned) {
+          db.close();
+          return;
+        }
         db.onversionchange = () => {
           db.close();
           opening = null;
         };
         resolve(db);
       };
-      request.onerror = () => reject(request.error);
+      request.onerror = () => {
+        clearTimeout(timer);
+        reject(request.error);
+      };
+      request.onblocked = () => failed('本机存储暂被其他页面占用。关闭其他换季日记页面后重试。');
     }).catch(error => {
       opening = null;
       throw error;
@@ -30,13 +47,36 @@ function database() {
   return opening;
 }
 
-async function transact(name, mode, callback) {
+async function transact(name, mode, callback, timeoutMessage) {
   const db = await database();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(name, mode);
-    const result = callback(transaction.objectStore(name));
-    transaction.oncomplete = () => resolve(result?.result);
-    transaction.onabort = () => reject(transaction.error ?? new Error('保存或读取失败'));
+    let timer;
+    let result;
+    const trackProgress = () => {
+      if (!timeoutMessage) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        try { transaction.abort(); } catch { return; }
+        reject(new Error(timeoutMessage));
+      }, storageTimeout);
+    };
+    transaction.oncomplete = () => {
+      clearTimeout(timer);
+      resolve(result?.result);
+    };
+    transaction.onabort = () => {
+      clearTimeout(timer);
+      reject(transaction.error ?? new Error('保存或读取失败'));
+    };
+    trackProgress();
+    try {
+      result = callback(transaction.objectStore(name), trackProgress);
+    } catch (error) {
+      clearTimeout(timer);
+      transaction.abort();
+      reject(error);
+    }
   });
 }
 
@@ -109,22 +149,50 @@ export function readBackup(data) {
   });
 }
 
-export async function importBackup(file) {
-  const entries = readBackup(JSON.parse(await file.text()));
+function readBackupText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    let timer;
+    const trackProgress = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        reject(new Error('读取备份超时。请先把备份保存到手机的「下载」文件夹，再从那里选择。'));
+        reader.abort();
+      }, storageTimeout);
+    };
+    reader.onprogress = trackProgress;
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('无法读取备份。请先把备份保存到手机的「下载」文件夹，再从那里选择。'));
+    reader.onabort = () => reject(new Error('文件读取已取消。'));
+    reader.onloadend = () => clearTimeout(timer);
+    try {
+      trackProgress();
+      reader.readAsText(file, 'UTF-8');
+    } catch (error) {
+      clearTimeout(timer);
+      reject(error);
+    }
+  });
+}
+
+export async function importBackup(file, onSaving) {
+  const entries = readBackup(JSON.parse(await readBackupText(file)));
+  onSaving?.(entries.length);
   let updated = 0;
   let skipped = 0;
-  await transact(records, 'readwrite', store => {
+  await transact(records, 'readwrite', (store, trackProgress) => {
     for (const entry of entries) {
       const lookup = store.get(entry.id);
       lookup.onsuccess = () => {
+        trackProgress();
         if (!lookup.result || entry.updatedAt > lookup.result.updatedAt) {
-          store.put(entry);
+          store.put(entry).onsuccess = trackProgress;
           updated++;
         } else {
           skipped++;
         }
       };
     }
-  });
+  }, '保存备份超时，本次导入未写入。请重试。');
   return { updated, skipped };
 }
